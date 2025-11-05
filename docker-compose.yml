@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: zingage_postgres
+    environment:
+      POSTGRES_DB: zingage_etl
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: zingage_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@zingage.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  etl:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.etl
+    container_name: zingage_etl
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: zingage_etl
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      CSV_DATA_DIR: /app/data
+      LOG_LEVEL: info
+    volumes:
+      - ./src:/app/src
+      - ./migrations:/app/migrations
+      - ./data:/app/data
+      - ./dist:/app/dist
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: tail -f /dev/null  # Keep container running for manual execution
+
+volumes:
+  postgres_data:
+  pgadmin_data:
+
